@@ -162,21 +162,38 @@ export default function EducationGenerator() {
         const newChapters = json.chapters.map((c: any) => ({
             id: c.id || crypto.randomUUID(),
             title: c.title || "Untitled",
-            assertion: c.assertion || { claim: "", scope: "" },
-            narrative: c.narrative || { binding: true, text: "" },
+            assertion: {
+                claim: c.assertion?.claim || "",
+                scope: c.assertion?.scope || ""
+            },
+            narrative: {
+                binding: c.narrative?.binding ?? true,
+                text: c.narrative?.text || ""
+            },
             fieldnotes: {
-                ...c.fieldnotes,
+                binding: c.fieldnotes?.binding ?? false,
+                intent: c.fieldnotes?.intent || "", // Ensure intent defaults to string if missing
                 notes: (c.fieldnotes?.notes || []).map((n: any) => ({
-                    ...n,
-                    id: n.id || crypto.randomUUID()
+                    id: n.id || crypto.randomUUID(),
+                    title: n.title || "",
+                    observation: n.observation || "",
+                    type: n.type || "pattern", // Default for missing field
+                    confidence: n.confidence || "medium" // Default for missing field
                 }))
             },
             constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints
         }));
 
+        const newMetadata = {
+            ...state.metadata,
+            ...json.metadata,
+            // Handle variations in schema naming (e.g., 'mode' vs 'narrativeMode')
+            narrativeMode: json.metadata.mode || json.metadata.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
+        };
+
         setState(prev => ({
             ...prev,
-            metadata: { ...prev.metadata, ...json.metadata },
+            metadata: newMetadata,
             chapters: newChapters
         }));
         setShowImportModal(false);
