@@ -1,7 +1,7 @@
 import { EducationStyleId } from './types';
 
-export const GEMINI_MODEL_TEXT = 'gemini-3-flash-preview'; 
-export const GEMINI_MODEL_IMAGE = 'gemini-2.5-flash-image'; 
+export const GEMINI_MODEL_TEXT = 'gemini-3-pro-preview'; 
+export const GEMINI_MODEL_IMAGE = 'gemini-3-pro-image-preview'; 
 
 export const EDUCATION_STYLES: Record<EducationStyleId, {
   name: string;
