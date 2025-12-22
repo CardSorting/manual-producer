@@ -31,27 +31,32 @@ export const generateChapterContent = async (
 
   // Prepare contents with rich context
   const contextPrompt = `
-    Context:
-    - Book Title: "${metadata.courseTitle}"
+    BOOK CONTEXT:
+    - Title: "${metadata.courseTitle}"
     - Subject: "${metadata.subject}"
-    - Target Audience: "${metadata.targetAudience}"
+    - Audience: "${metadata.targetAudience}"
     - Difficulty: "${metadata.difficultyLevel}"
-    - Narrative Mode: "${metadata.narrativeMode}"
+    - Mode: "${metadata.narrativeMode}"
     
-    Task: Write the core narrative text for a chapter titled "${chapter.title}".
+    CHAPTER TASK:
+    Write the authoritative "Binding Narrative" for the chapter: "${chapter.title}".
     
-    ASSERTION (The core argument this chapter must establish):
+    THE ASSERTION (The Core Truth):
+    This chapter exists to establish one specific claim. The entire narrative must serve this claim.
     - Claim: "${chapter.assertion.claim}"
     - Scope: "${chapter.assertion.scope}"
 
-    FIELDNOTES (Observations to potentially weave in or inform the narrative, but the narrative must be self-contained):
-    ${chapter.fieldnotes.notes.map(n => `- [${n.type}] ${n.title}: ${n.observation}`).join('\n')}
+    FIELDNOTES (Empirical Grounding):
+    ${chapter.fieldnotes.intent ? `Intent: ${chapter.fieldnotes.intent}` : ''}
+    Use the following observations to ground the theory. Do not list them explicitly; weave their insights into the theoretical argument.
+    ${chapter.fieldnotes.notes.map(n => `- [${n.type || 'observation'}] ${n.title}: ${n.observation}`).join('\n')}
 
-    CONSTRAINTS:
-    - The narrative must be binding, linear, cumulative, and self-contained.
-    - A reader who skips everything else must still understand the chapter.
-    - Do not list the fieldnotes explicitly in the text; use them to inform the theory.
-    - Length: Approximately 800-1200 words.
+    WRITING CONSTRAINTS:
+    1. **Authority**: You are writing the definitive manual. Be direct, dense, and authoritative.
+    2. **Focus**: Stick strictly to the Assertion. Do not wander.
+    3. **Tone**: ${systemInstruction}
+    4. **Format**: Continuous prose. No bullet points unless absolutely necessary for taxonomy.
+    5. **Length**: Comprehensive but efficient (approx. 300-600 words). Quality over quantity.
   `;
 
   const parts: any[] = [{ text: contextPrompt }];
@@ -70,7 +75,7 @@ export const generateChapterContent = async (
     model: GEMINI_MODEL_TEXT,
     contents: { parts },
     config: {
-      systemInstruction: systemInstruction + "\n" + `Ensure the output is a valid JSON object matching the provided schema.`,
+      systemInstruction: "You are an expert academic writer and curriculum designer. Output valid JSON.",
       responseMimeType: "application/json",
       responseSchema: narrativeResponseSchema
     }
@@ -89,7 +94,7 @@ export const generateSectionImage = async (prompt: string): Promise<string> => {
     model: GEMINI_MODEL_IMAGE,
     contents: {
         parts: [
-            { text: prompt + " . Create a high quality academic diagram or illustration. White background, clean lines, professional style." }
+            { text: prompt + " . Create a high quality academic diagram, schematic, or abstract illustration. Minimalist, clean lines, white background. Professional textbook style." }
         ]
     }
   });
