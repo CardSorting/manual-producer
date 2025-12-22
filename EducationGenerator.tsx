@@ -160,30 +160,51 @@ export default function EducationGenerator() {
         }
 
         const newChapters = json.chapters.map((c: any) => {
-            // Robust Assertion Extraction (Handles casing variations)
+            let claim = "";
+            let scope = "";
+            let narrativeText = "";
+            let narrativeBinding = true;
+            
+            // --- Strategy 1: Subsections Schema (Legacy/Syllabus Import) ---
+            // If the JSON uses 'subsections', we map them to the app's structure.
+            if (c.subsections && Array.isArray(c.subsections) && c.subsections.length > 0) {
+                 // 1. Derive Assertion from the first subsection if explicit assertion is missing
+                 const firstSub = c.subsections[0];
+                 const firstSubContent = firstSub.content || "";
+                 
+                 // Use first subsection title as Claim
+                 claim = firstSub.title || "";
+                 
+                 // Use first sentence of first subsection as Scope
+                 const scopeMatch = firstSubContent.match(/^.*?[.!?](?:\s|$)/);
+                 scope = scopeMatch ? scopeMatch[0] : (firstSubContent.substring(0, 150) + "...");
+
+                 // 2. Convert all subsections into Markdown for the Narrative
+                 narrativeText = c.subsections.map((s: any) => {
+                     return `## ${s.title}\n\n${s.content}`;
+                 }).join('\n\n');
+            }
+
+            // --- Strategy 2: Standard Schema (Assertion-Bound Import) ---
+            // Explicit fields in the JSON override the derived values above.
             const assertionObj = c.assertion || c.Assertion || {};
-            const claim = assertionObj.claim || assertionObj.Claim || "";
-            const scope = assertionObj.scope || assertionObj.Scope || "";
+            if (assertionObj.claim || assertionObj.Claim) claim = assertionObj.claim || assertionObj.Claim;
+            if (assertionObj.scope || assertionObj.Scope) scope = assertionObj.scope || assertionObj.Scope;
 
-            // Robust Narrative Extraction
             const narrativeObj = c.narrative || c.Narrative || {};
-            const narrativeText = narrativeObj.text || narrativeObj.Text || "";
-            const narrativeBinding = narrativeObj.binding ?? true;
+            if (narrativeObj.text || narrativeObj.Text) narrativeText = narrativeObj.text || narrativeObj.Text;
+            if (typeof narrativeObj.binding === 'boolean') narrativeBinding = narrativeObj.binding;
 
-            // Robust Fieldnotes Extraction
+            // --- Fieldnotes Extraction ---
             let fieldnotesNotes: any[] = [];
             let fieldnotesBinding = false;
             let fieldnotesIntent = "";
 
-            // Check various fieldnotes keys and structures (array vs object)
             const fnSource = c.fieldnotes || c.fieldNotes || c.Fieldnotes || c.FieldNotes;
-            
             if (fnSource) {
                 if (Array.isArray(fnSource)) {
-                    // Direct array format
                     fieldnotesNotes = fnSource;
                 } else if (Array.isArray(fnSource.notes)) {
-                    // Standard object format
                     fieldnotesNotes = fnSource.notes;
                     fieldnotesBinding = fnSource.binding ?? false;
                     fieldnotesIntent = fnSource.intent || "";
@@ -208,8 +229,8 @@ export default function EducationGenerator() {
                         id: n.id || crypto.randomUUID(),
                         title: n.title || n.Title || "",
                         observation: n.observation || n.Observation || "",
-                        type: n.type || n.Type || "pattern", // Default for missing field
-                        confidence: n.confidence || n.Confidence || "medium" // Default for missing field
+                        type: n.type || n.Type || "pattern", 
+                        confidence: n.confidence || n.Confidence || "medium"
                     }))
                 },
                 constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints
@@ -219,7 +240,7 @@ export default function EducationGenerator() {
         const newMetadata = {
             ...state.metadata,
             ...json.metadata,
-            // Handle variations in schema naming (e.g., 'mode' vs 'narrativeMode')
+            // Handle variations in schema naming
             narrativeMode: json.metadata?.mode || json.metadata?.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
         };
 
