@@ -372,10 +372,17 @@ export default function EducationGenerator() {
   // Auto Advance Logic
   useEffect(() => {
     if (autoAdvance && !state.processingState.isGenerating && state.activeChapterId) {
+       // Stop if there was an error to prevent rapid failure loops
+       if (state.processingState.error) {
+           setAutoAdvance(false);
+           return;
+       }
+
        // Find next chapter that has no content
        let nextChapterId: string | null = null;
        let foundCurrent = false;
 
+       // First pass: Look for the next ungenerated chapter AFTER the current active one
        for (const c of state.chapters) {
          if (foundCurrent && !c.narrative.text) {
              nextChapterId = c.id;
@@ -387,10 +394,17 @@ export default function EducationGenerator() {
        if (nextChapterId) {
          handleGenerateChapter(nextChapterId);
        } else {
-         setAutoAdvance(false);
+         // Second pass: If we reached the end, check from the beginning (wrap around)
+         const firstUngenerated = state.chapters.find(c => !c.narrative.text);
+         if (firstUngenerated) {
+             handleGenerateChapter(firstUngenerated.id);
+         } else {
+             // All chapters generated
+             setAutoAdvance(false);
+         }
        }
     }
-  }, [state.processingState.isGenerating, state.activeChapterId, autoAdvance]);
+  }, [state.processingState.isGenerating, state.activeChapterId, autoAdvance, state.chapters, state.processingState.error]);
 
 
   // -- Render Helpers --
