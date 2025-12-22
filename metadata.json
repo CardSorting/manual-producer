@@ -1,0 +1,5 @@
+{
+  "name": "Manual Producer App",
+  "description": "A standalone frontend web application for generating comprehensive educational curriculum materials with AI-powered content creation using Google Gemini.",
+  "requestFramePermissions": []
+}
