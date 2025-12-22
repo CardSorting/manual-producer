@@ -166,27 +166,16 @@ export default function EducationGenerator() {
             let narrativeBinding = true;
             
             // --- Strategy 1: Subsections Schema (Legacy/Syllabus Import) ---
-            // If the JSON uses 'subsections', we map them to the app's structure.
             if (c.subsections && Array.isArray(c.subsections) && c.subsections.length > 0) {
-                 // 1. Derive Assertion from the first subsection if explicit assertion is missing
                  const firstSub = c.subsections[0];
                  const firstSubContent = firstSub.content || "";
-                 
-                 // Use first subsection title as Claim
                  claim = firstSub.title || "";
-                 
-                 // Use first sentence of first subsection as Scope
                  const scopeMatch = firstSubContent.match(/^.*?[.!?](?:\s|$)/);
                  scope = scopeMatch ? scopeMatch[0] : (firstSubContent.substring(0, 150) + "...");
-
-                 // 2. Convert all subsections into Markdown for the Narrative
-                 narrativeText = c.subsections.map((s: any) => {
-                     return `## ${s.title}\n\n${s.content}`;
-                 }).join('\n\n');
+                 narrativeText = c.subsections.map((s: any) => `## ${s.title}\n\n${s.content}`).join('\n\n');
             }
 
-            // --- Strategy 2: Standard Schema (Assertion-Bound Import) ---
-            // Explicit fields in the JSON override the derived values above.
+            // --- Strategy 2: Standard Schema ---
             const assertionObj = c.assertion || c.Assertion || {};
             if (assertionObj.claim || assertionObj.Claim) claim = assertionObj.claim || assertionObj.Claim;
             if (assertionObj.scope || assertionObj.Scope) scope = assertionObj.scope || assertionObj.Scope;
@@ -240,7 +229,6 @@ export default function EducationGenerator() {
         const newMetadata = {
             ...state.metadata,
             ...json.metadata,
-            // Handle variations in schema naming
             narrativeMode: json.metadata?.mode || json.metadata?.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
         };
 
@@ -251,8 +239,6 @@ export default function EducationGenerator() {
         }));
         setShowImportModal(false);
         setImportText('');
-        
-        // Ensure we are viewing step 1 to see the imported structure
         if (currentStep !== 0) setCurrentStep(0);
 
     } catch (e: any) {
@@ -300,12 +286,17 @@ export default function EducationGenerator() {
         )
       }));
 
-      // 2. Generate Image
-      const imageUrl = await generateSectionImage(
-          result.visualPrompt + ` Style: ${EDUCATION_STYLES[state.selectedStyleId].name}`
-      );
+      // 2. Generate Image (Graceful Failure)
+      let imageUrl = undefined;
+      try {
+          imageUrl = await generateSectionImage(
+              result.visualPrompt + ` Style: ${EDUCATION_STYLES[state.selectedStyleId].name}`
+          );
+      } catch (imgError) {
+          console.warn("Image generation failed, continuing without image.", imgError);
+      }
 
-      // Save image
+      // Save final state
       setState(prev => ({
         ...prev,
         processingState: { isGenerating: false, currentStep: '', error: null },
@@ -382,13 +373,17 @@ export default function EducationGenerator() {
        let nextChapterId: string | null = null;
        let foundCurrent = false;
 
-       // First pass: Look for the next ungenerated chapter AFTER the current active one
+       // First pass: Look for the next ungenerated chapter, starting from current
        for (const c of state.chapters) {
+         if (c.id === state.activeChapterId) foundCurrent = true;
+         
+         // If we are at or past the active chapter, and it's empty, pick it.
+         // This handles the case where the current active chapter is empty (starting point)
+         // or finding the subsequent empty one.
          if (foundCurrent && !c.narrative.text) {
              nextChapterId = c.id;
              break;
          }
-         if (c.id === state.activeChapterId) foundCurrent = true;
        }
 
        if (nextChapterId) {
@@ -672,7 +667,12 @@ export default function EducationGenerator() {
                             if (autoAdvance) setAutoAdvance(false);
                             else {
                                 setAutoAdvance(true);
-                                const nextId = state.chapters.find(c => !c.narrative.text)?.id;
+                                // Find first ungenerated content starting from current selection to be intuitive
+                                // Or if none found, start from top.
+                                let nextId = state.activeChapterId && state.chapters.find(c => c.id === state.activeChapterId && !c.narrative.text) 
+                                    ? state.activeChapterId 
+                                    : state.chapters.find(c => !c.narrative.text)?.id;
+
                                 if (nextId) handleGenerateChapter(nextId);
                             }
                         }}
