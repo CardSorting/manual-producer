@@ -159,36 +159,68 @@ export default function EducationGenerator() {
              throw new Error("Invalid format: 'chapters' array is missing.");
         }
 
-        const newChapters = json.chapters.map((c: any) => ({
-            id: c.id || crypto.randomUUID(),
-            title: c.title || "Untitled",
-            assertion: {
-                claim: c.assertion?.claim || "",
-                scope: c.assertion?.scope || ""
-            },
-            narrative: {
-                binding: c.narrative?.binding ?? true,
-                text: c.narrative?.text || ""
-            },
-            fieldnotes: {
-                binding: c.fieldnotes?.binding ?? false,
-                intent: c.fieldnotes?.intent || "", // Ensure intent defaults to string if missing
-                notes: (c.fieldnotes?.notes || []).map((n: any) => ({
-                    id: n.id || crypto.randomUUID(),
-                    title: n.title || "",
-                    observation: n.observation || "",
-                    type: n.type || "pattern", // Default for missing field
-                    confidence: n.confidence || "medium" // Default for missing field
-                }))
-            },
-            constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints
-        }));
+        const newChapters = json.chapters.map((c: any) => {
+            // Robust Assertion Extraction (Handles casing variations)
+            const assertionObj = c.assertion || c.Assertion || {};
+            const claim = assertionObj.claim || assertionObj.Claim || "";
+            const scope = assertionObj.scope || assertionObj.Scope || "";
+
+            // Robust Narrative Extraction
+            const narrativeObj = c.narrative || c.Narrative || {};
+            const narrativeText = narrativeObj.text || narrativeObj.Text || "";
+            const narrativeBinding = narrativeObj.binding ?? true;
+
+            // Robust Fieldnotes Extraction
+            let fieldnotesNotes: any[] = [];
+            let fieldnotesBinding = false;
+            let fieldnotesIntent = "";
+
+            // Check various fieldnotes keys and structures (array vs object)
+            const fnSource = c.fieldnotes || c.fieldNotes || c.Fieldnotes || c.FieldNotes;
+            
+            if (fnSource) {
+                if (Array.isArray(fnSource)) {
+                    // Direct array format
+                    fieldnotesNotes = fnSource;
+                } else if (Array.isArray(fnSource.notes)) {
+                    // Standard object format
+                    fieldnotesNotes = fnSource.notes;
+                    fieldnotesBinding = fnSource.binding ?? false;
+                    fieldnotesIntent = fnSource.intent || "";
+                }
+            }
+
+            return {
+                id: c.id || crypto.randomUUID(),
+                title: c.title || "Untitled",
+                assertion: {
+                    claim: claim,
+                    scope: scope
+                },
+                narrative: {
+                    binding: narrativeBinding,
+                    text: narrativeText
+                },
+                fieldnotes: {
+                    binding: fieldnotesBinding,
+                    intent: fieldnotesIntent,
+                    notes: fieldnotesNotes.map((n: any) => ({
+                        id: n.id || crypto.randomUUID(),
+                        title: n.title || n.Title || "",
+                        observation: n.observation || n.Observation || "",
+                        type: n.type || n.Type || "pattern", // Default for missing field
+                        confidence: n.confidence || n.Confidence || "medium" // Default for missing field
+                    }))
+                },
+                constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints
+            };
+        });
 
         const newMetadata = {
             ...state.metadata,
             ...json.metadata,
             // Handle variations in schema naming (e.g., 'mode' vs 'narrativeMode')
-            narrativeMode: json.metadata.mode || json.metadata.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
+            narrativeMode: json.metadata?.mode || json.metadata?.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
         };
 
         setState(prev => ({
@@ -198,6 +230,10 @@ export default function EducationGenerator() {
         }));
         setShowImportModal(false);
         setImportText('');
+        
+        // Ensure we are viewing step 1 to see the imported structure
+        if (currentStep !== 0) setCurrentStep(0);
+
     } catch (e: any) {
         alert("Import failed: " + e.message);
     }
