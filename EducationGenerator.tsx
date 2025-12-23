@@ -63,6 +63,13 @@ const MOCK_INITIAL_STATE: EducationState = {
   processingState: { isGenerating: false, currentStep: '', error: null }
 };
 
+// Helper to determine chapter number from ID or index
+function resolveChapterNumber(chapter: Chapter, index: number): number {
+    const match = chapter.id.match(/chapter-(\d+)/i);
+    if (match) return parseInt(match[1], 10);
+    return index + 1;
+}
+
 export default function EducationGenerator() {
   const [currentStep, setCurrentStep] = useState(0);
   const [state, setState] = useState<EducationState>(MOCK_INITIAL_STATE);
@@ -159,7 +166,7 @@ export default function EducationGenerator() {
              throw new Error("Invalid format: 'chapters' array is missing.");
         }
 
-        const newChapters = json.chapters.map((c: any) => {
+        const importedChapters = json.chapters.map((c: any) => {
             let claim = "";
             let scope = "";
             let narrativeText = "";
@@ -222,7 +229,8 @@ export default function EducationGenerator() {
                         confidence: n.confidence || n.Confidence || "medium"
                     }))
                 },
-                constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints
+                constraints: c.constraints || MOCK_INITIAL_STATE.chapters[0].constraints,
+                generatedImage: c.generatedImage
             };
         });
 
@@ -232,11 +240,30 @@ export default function EducationGenerator() {
             narrativeMode: json.metadata?.mode || json.metadata?.narrativeMode || state.metadata.narrativeMode || "assertion-bound"
         };
 
-        setState(prev => ({
-            ...prev,
-            metadata: newMetadata,
-            chapters: newChapters
-        }));
+        setState(prev => {
+            const mergedChapters = [...prev.chapters];
+            
+            importedChapters.forEach((imp: any) => {
+                const idx = mergedChapters.findIndex(ec => ec.id === imp.id);
+                if (idx >= 0) {
+                     // Update existing, preserving image if not in import
+                     mergedChapters[idx] = {
+                         ...imp,
+                         generatedImage: imp.generatedImage || mergedChapters[idx].generatedImage
+                     };
+                } else {
+                     // Append new
+                     mergedChapters.push(imp);
+                }
+            });
+
+            return {
+                ...prev,
+                metadata: newMetadata,
+                chapters: mergedChapters
+            };
+        });
+
         setShowImportModal(false);
         setImportText('');
         if (currentStep !== 0) setCurrentStep(0);
@@ -322,14 +349,13 @@ export default function EducationGenerator() {
 
   const handleExportPDF = async () => {
       const sectionsToExport: PrintSectionData[] = [];
-      let totalIndex = 1;
 
-      state.chapters.forEach(chapter => {
+      state.chapters.forEach((chapter, index) => {
           if (chapter.narrative.text) {
               sectionsToExport.push({
                   bookTitle: state.metadata.title,
                   chapter: chapter,
-                  chapterNumber: totalIndex++,
+                  chapterNumber: resolveChapterNumber(chapter, index),
                   styleId: state.selectedStyleId
               });
           }
@@ -481,7 +507,7 @@ export default function EducationGenerator() {
                 <div key={chapter.id} className="border border-gray-200 rounded-lg shadow-sm overflow-hidden transition-all hover:shadow-md">
                     {/* Chapter Header */}
                   <div className="p-4 bg-gray-50 border-b border-gray-200 flex items-center gap-4">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">CH {cIdx + 1}</span>
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">CH {resolveChapterNumber(chapter, cIdx)}</span>
                     <input 
                       value={chapter.title}
                       className="bg-transparent font-serif font-bold text-xl text-gray-900 focus:outline-none flex-1 placeholder:text-gray-300"
@@ -689,6 +715,7 @@ export default function EducationGenerator() {
                     const isGenerating = state.activeChapterId === chapter.id && state.processingState.isGenerating;
                     const isDone = !!chapter.narrative.text;
                     const isActive = state.activeChapterId === chapter.id;
+                    const chapterNum = resolveChapterNumber(chapter, cIdx);
 
                     return (
                         <button
@@ -697,7 +724,7 @@ export default function EducationGenerator() {
                             className={`w-full text-left p-3 rounded-lg text-sm transition-all flex flex-col gap-1 group ${isActive ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-gray-100 border border-transparent hover:border-gray-200'}`}
                         >
                             <div className="flex items-center justify-between w-full">
-                                <span className={`text-[10px] font-bold uppercase tracking-wider ${isActive ? 'text-blue-200' : 'text-gray-400'}`}>Chapter {cIdx + 1}</span>
+                                <span className={`text-[10px] font-bold uppercase tracking-wider ${isActive ? 'text-blue-200' : 'text-gray-400'}`}>Chapter {chapterNum}</span>
                                 {isGenerating ? <Loader2 className={`w-3 h-3 animate-spin ${isActive ? 'text-blue-200' : 'text-blue-500'}`} /> : 
                                  isDone ? <CheckCircle2 className={`w-3 h-3 ${isActive ? 'text-blue-200' : 'text-green-500'}`} /> :
                                  <div className={`w-3 h-3 rounded-full border-2 ${isActive ? 'border-blue-400' : 'border-gray-200'}`} />}
@@ -773,13 +800,14 @@ export default function EducationGenerator() {
                         if (chapter.narrative.text) {
                             const cIdx = state.chapters.findIndex(c => c.id === state.activeChapterId);
                             const isGeneratingThis = state.processingState.isGenerating && state.activeChapterId === chapter.id;
-                            
+                            const chapterNum = resolveChapterNumber(chapter, cIdx);
+
                             return (
                                 <div className="scale-[0.9] origin-top">
                                     <LessonRenderer 
                                         data={chapter} 
                                         moduleTitle={state.metadata.title}
-                                        sectionNumber={cIdx + 1}
+                                        sectionNumber={chapterNum}
                                         styleId={state.selectedStyleId}
                                         isPdfExport={false}
                                         isImageGenerating={isGeneratingThis && state.processingState.currentStep.includes("Visualizing")}
