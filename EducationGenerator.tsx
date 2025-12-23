@@ -251,6 +251,7 @@ export default function EducationGenerator() {
     const chapter = state.chapters.find(c => c.id === chapterId);
     if (!chapter) return;
 
+    // Reset error state and start generation
     setState(prev => ({
       ...prev,
       activeChapterId: chapterId,
@@ -272,7 +273,7 @@ export default function EducationGenerator() {
         state.images
       );
 
-      // Save content
+      // Save content and update step
       setState(prev => ({
         ...prev,
         processingState: { ...prev.processingState, currentStep: 'Visualizing concepts...' },
@@ -311,9 +312,10 @@ export default function EducationGenerator() {
       }));
 
     } catch (e: any) {
+      console.error("Generation failed:", e);
       setState(prev => ({
         ...prev,
-        processingState: { isGenerating: false, currentStep: '', error: e.message || 'Error occurred' }
+        processingState: { isGenerating: false, currentStep: '', error: e.message || 'Error occurred during generation' }
       }));
     }
   };
@@ -720,12 +722,12 @@ export default function EducationGenerator() {
                      <Button 
                         variant="secondary" 
                         size="sm"
-                        disabled={!state.activeChapterId || !state.chapters.find(c => c.id === state.activeChapterId)?.narrative.text}
+                        disabled={state.processingState.isGenerating || !state.activeChapterId || !state.chapters.find(c => c.id === state.activeChapterId)?.narrative.text}
                         onClick={() => {
                             if (state.activeChapterId) handleGenerateChapter(state.activeChapterId);
                         }}
                      >
-                        <RefreshCw className="w-3 h-3 mr-2" /> Regenerate
+                        <RefreshCw className={`w-3 h-3 mr-2 ${state.processingState.isGenerating ? 'animate-spin' : ''}`} /> Regenerate
                      </Button>
                      <Button size="sm" onClick={handleExportPDF} isLoading={isExporting}>
                         <Download className="w-3 h-3 mr-2" /> Export Book (PDF)
@@ -740,6 +742,21 @@ export default function EducationGenerator() {
                         const chapter = state.chapters.find(c => c.id === state.activeChapterId);
                         if (!chapter) return null;
 
+                        // Case 1: Error State
+                        if (state.processingState.error && state.activeChapterId === chapter.id) {
+                            return (
+                                <div className="flex flex-col items-center justify-center h-full text-red-600">
+                                    <div className="bg-red-50 p-6 rounded-full mb-6">
+                                        <AlertCircle className="w-12 h-12 text-red-500"/>
+                                    </div>
+                                    <h3 className="text-xl font-bold mb-2">Generation Failed</h3>
+                                    <p className="text-slate-500 max-w-sm text-center mb-6">{state.processingState.error}</p>
+                                    <Button onClick={() => handleGenerateChapter(chapter.id)} variant="danger">Retry Generation</Button>
+                                </div>
+                            );
+                        }
+
+                        // Case 2: Full Loading State (Text not ready)
                         if (state.processingState.isGenerating && state.activeChapterId === chapter.id && !chapter.narrative.text) {
                             return (
                                 <div className="flex flex-col items-center justify-center h-full text-blue-600">
@@ -752,8 +769,11 @@ export default function EducationGenerator() {
                             );
                         }
 
+                        // Case 3: Result View (Text ready, Image might be loading)
                         if (chapter.narrative.text) {
                             const cIdx = state.chapters.findIndex(c => c.id === state.activeChapterId);
+                            const isGeneratingThis = state.processingState.isGenerating && state.activeChapterId === chapter.id;
+                            
                             return (
                                 <div className="scale-[0.9] origin-top">
                                     <LessonRenderer 
@@ -762,11 +782,13 @@ export default function EducationGenerator() {
                                         sectionNumber={cIdx + 1}
                                         styleId={state.selectedStyleId}
                                         isPdfExport={false}
+                                        isImageGenerating={isGeneratingThis && state.processingState.currentStep.includes("Visualizing")}
                                     />
                                 </div>
                             );
                         }
                         
+                        // Case 4: Empty State
                         return (
                              <div className="flex flex-col items-center justify-center h-full text-gray-400">
                                 <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center mb-6 shadow-sm">
@@ -777,7 +799,7 @@ export default function EducationGenerator() {
                                     Assertion defined. Fieldnotes ready. <br/>
                                     Click below to generate the narrative.
                                 </p>
-                                <Button onClick={() => handleGenerateChapter(chapter.id)}>Generate Narrative</Button>
+                                <Button onClick={() => handleGenerateChapter(chapter.id)} isLoading={state.processingState.isGenerating && state.activeChapterId === chapter.id}>Generate Narrative</Button>
                             </div>
                         );
 

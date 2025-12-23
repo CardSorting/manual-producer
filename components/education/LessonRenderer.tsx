@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Chapter, EducationStyleId } from '../../types';
+import { Loader2 } from 'lucide-react';
 
 interface LessonRendererProps {
   data: Chapter;
@@ -8,6 +9,7 @@ interface LessonRendererProps {
   sectionNumber: number;
   styleId: EducationStyleId;
   isPdfExport?: boolean;
+  isImageGenerating?: boolean;
 }
 
 // Custom components for Markdown
@@ -29,7 +31,8 @@ export const LessonRenderer: React.FC<LessonRendererProps> = ({
   moduleTitle, 
   sectionNumber,
   styleId,
-  isPdfExport = false
+  isPdfExport = false,
+  isImageGenerating = false
 }) => {
   // Styles
   const containerClass = isPdfExport 
@@ -65,10 +68,17 @@ export const LessonRenderer: React.FC<LessonRendererProps> = ({
         </div>
 
         {/* Visual */}
-        {data.generatedImage && (
+        {(data.generatedImage || isImageGenerating) && (
             <div className="mb-10 break-inside-avoid">
-                <div className="w-full border border-gray-100 p-2 bg-white">
-                    <img src={data.generatedImage} alt="Diagram" className="w-full h-auto max-h-[400px] object-contain" />
+                <div className="w-full border border-gray-100 p-2 bg-white min-h-[200px] flex items-center justify-center bg-gray-50">
+                    {data.generatedImage ? (
+                        <img src={data.generatedImage} alt="Diagram" className="w-full h-auto max-h-[400px] object-contain" />
+                    ) : (
+                        <div className="flex flex-col items-center justify-center text-gray-400 animate-pulse py-12">
+                            <Loader2 className="w-8 h-8 animate-spin mb-2 text-blue-500" />
+                            <span className="text-xs font-bold uppercase tracking-widest">Generating Diagram...</span>
+                        </div>
+                    )}
                 </div>
             </div>
         )}
