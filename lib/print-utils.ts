@@ -2,6 +2,8 @@ import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { LessonRenderer } from '../components/education/LessonRenderer';
 import { Chapter, EducationStyleId } from '../types';
+// @ts-ignore
+import html2pdf from 'html2pdf.js';
 
 export interface PrintSectionData {
   bookTitle: string;
@@ -26,8 +28,8 @@ const createSectionElement = (data: PrintSectionData, index: number): HTMLElemen
   sectionContainer.setAttribute('data-book-title', data.bookTitle);
   sectionContainer.setAttribute('data-chapter-title', data.chapter.title);
   sectionContainer.setAttribute('data-index', index.toString());
-  sectionContainer.style.breakAfter = 'page';
-  sectionContainer.style.pageBreakAfter = 'always';
+  // html2pdf pagebreak config
+  sectionContainer.style.pageBreakAfter = 'always'; 
   return sectionContainer;
 };
 
@@ -37,25 +39,19 @@ const injectPrintStyles = () => {
     const style = document.createElement('style');
     style.id = 'print-pdf-styles';
     style.textContent = `
-      @media print {
-        @page {
-          size: 6in 9in;
-          margin: 0.75in;
-        }
+        /* PDF Generation Styles */
         
-        html, body {
-          height: auto;
-          margin: 0;
-          padding: 0;
-          background: white;
+        #print-pdf-container {
+            position: absolute;
+            top: 0;
+            left: -9999px;
+            /* Explicitly set 6in width for the source container to match 6x9 target */
+            width: 6in; 
+            z-index: -9999;
+            background: white;
         }
 
-        .break-inside-avoid {
-          break-inside: avoid !important;
-          page-break-inside: avoid !important;
-        }
-        
-        body, .education-page {
+        .education-page {
           font-family: "Georgia", "Times New Roman", "Times", serif;
           font-size: 11pt;
           line-height: 1.5;
@@ -64,44 +60,31 @@ const injectPrintStyles = () => {
           -webkit-font-smoothing: antialiased;
         }
         
+        /* 
+           Simulate the PDF page dimensions in the DOM.
+           Target: 6x9 inches.
+           Margin: 0.75in.
+           We handle margin via padding here to ensure html2canvas captures it nicely.
+        */
+        .print-page {
+           box-sizing: border-box;
+           width: 6in;
+           min-height: 9in;
+           padding: 0.75in; 
+           background: white;
+           position: relative;
+           overflow: hidden; /* Ensure content doesn't spill out */
+        }
+
+        .break-inside-avoid {
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+        }
+        
         * {
           -webkit-print-color-adjust: exact !important;
           print-color-adjust: exact !important;
         }
-        
-        .print-page {
-           display: block !important;
-           width: 100% !important;
-           height: auto !important;
-           overflow: visible !important;
-           margin-bottom: 0;
-        }
-
-        body > *:not(#print-pdf-container) {
-          display: none !important;
-        }
-        
-        #print-pdf-container {
-            position: relative !important;
-            width: 100% !important;
-            height: auto !important;
-            overflow: visible !important;
-            display: block !important;
-        }
-      }
-      
-      @media screen {
-        #print-pdf-container {
-          position: fixed;
-          transform: translateX(-9999px);
-          top: 0;
-          left: 0;
-          width: 6in;
-          min-height: 100vh;
-          z-index: -9999;
-          background: white;
-        }
-      }
     `;
     document.head.appendChild(style);
 };
@@ -189,12 +172,6 @@ const cleanup = () => {
 
     const style = document.getElementById('print-pdf-styles');
     if (style) style.remove();
-    
-    Array.from(document.body.children).forEach((child) => {
-        if (child.id !== 'print-pdf-container') {
-             (child as HTMLElement).style.display = '';
-        }
-    });
 };
 
 export const exportToPDFViaPrint = async (
@@ -208,25 +185,15 @@ export const exportToPDFViaPrint = async (
 
         printContainer = document.createElement('div');
         printContainer.id = 'print-pdf-container';
-        
-        Array.from(document.body.children).forEach((child) => {
-            if (child.id !== 'print-pdf-container') {
-                (child as HTMLElement).style.display = 'none';
-            }
-        });
-
         document.body.appendChild(printContainer);
-
-        const docWrapper = document.createElement('div');
-        docWrapper.className = 'print-document';
-        printContainer.appendChild(docWrapper);
 
         options.onProgress("Preparing layout...", { current: 0, total: sections.length, percentage: 0 });
 
+        // Render all chapters into the DOM
         for (let i = 0; i < sections.length; i++) {
             const sectionData = sections[i];
             const sectionEl = createSectionElement(sectionData, i);
-            docWrapper.appendChild(sectionEl);
+            printContainer.appendChild(sectionEl);
 
             try {
                 const root = await renderSection(sectionEl, sectionData);
@@ -238,21 +205,49 @@ export const exportToPDFViaPrint = async (
             options.onProgress(`Rendering page ${i+1} of ${sections.length}...`, { 
                 current: i + 1, 
                 total: sections.length, 
-                percentage: Math.round(((i + 1) / sections.length) * 80)
+                percentage: Math.round(((i + 1) / sections.length) * 50)
             });
             
             await new Promise(r => setTimeout(r, 50));
         }
 
-        options.onProgress("Finalizing images and layout...");
+        options.onProgress("Finalizing images and layout...", { current: sections.length, total: sections.length, percentage: 60 });
         await waitForContentReady();
         
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-        options.onProgress("Opening print dialog...");
+        // Ensure fonts and layout settle
         await new Promise(r => setTimeout(r, 500));
+
+        options.onProgress("Generating PDF...", { current: sections.length, total: sections.length, percentage: 80 });
+
+        const filename = `${options.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.pdf`;
+
+        const opt = {
+            margin: 0, // We handle margins via CSS padding in the container to ensure WYSIWYG
+            filename: filename,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { 
+                scale: 2, // Higher scale for better text quality
+                useCORS: true, 
+                logging: false,
+                letterRendering: true 
+            },
+            jsPDF: { 
+                unit: 'in', 
+                format: [6, 9], 
+                orientation: 'portrait' 
+            },
+            pagebreak: { 
+                mode: ['css', 'legacy'],
+                avoid: '.break-inside-avoid'
+            }
+        };
+
+        // Trigger the download
+        await html2pdf().set(opt).from(printContainer).save();
+
+        options.onProgress("Done!", { current: sections.length, total: sections.length, percentage: 100 });
         
-        window.print();
+        // Short delay before cleanup
         setTimeout(cleanup, 1000);
 
     } catch (e) {

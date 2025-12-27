@@ -35,11 +35,13 @@ export const LessonRenderer: React.FC<LessonRendererProps> = ({
   isImageGenerating = false
 }) => {
   // Styles
+  // For export: We remove internal padding because the print wrapper (.print-page) handles the 0.75in margin/padding
+  // For preview: We use p-[0.75in] to simulate the exact look of the PDF page.
   const containerClass = isPdfExport 
-    ? "w-full bg-white text-black p-0 mx-auto block" 
+    ? "w-full bg-white text-black mx-auto block" 
     : "w-[6in] min-h-[9in] bg-white text-black mx-auto shadow-sm border border-gray-100 relative flex flex-col";
 
-  const paddingClass = isPdfExport ? "p-0" : "p-12";
+  const paddingClass = isPdfExport ? "p-0" : "p-[0.75in]";
   const titleSize = isPdfExport ? "text-3xl" : "text-3xl";
 
   return (
