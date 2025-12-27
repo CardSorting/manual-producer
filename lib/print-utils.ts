@@ -39,8 +39,8 @@ const injectPrintStyles = () => {
     style.textContent = `
       @media print {
         @page {
-          size: A4 portrait;
-          margin: 15mm;
+          size: 6in 9in;
+          margin: 0.75in;
         }
         
         html, body {
@@ -96,7 +96,7 @@ const injectPrintStyles = () => {
           transform: translateX(-9999px);
           top: 0;
           left: 0;
-          width: 210mm;
+          width: 6in;
           min-height: 100vh;
           z-index: -9999;
           background: white;

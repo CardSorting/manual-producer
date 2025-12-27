@@ -37,10 +37,10 @@ export const LessonRenderer: React.FC<LessonRendererProps> = ({
   // Styles
   const containerClass = isPdfExport 
     ? "w-full bg-white text-black p-0 mx-auto block" 
-    : "w-[800px] min-h-[1100px] bg-white text-black mx-auto shadow-sm border border-gray-100 relative flex flex-col";
+    : "w-[6in] min-h-[9in] bg-white text-black mx-auto shadow-sm border border-gray-100 relative flex flex-col";
 
-  const paddingClass = isPdfExport ? "p-0" : "p-16";
-  const titleSize = isPdfExport ? "text-3xl" : "text-4xl";
+  const paddingClass = isPdfExport ? "p-0" : "p-12";
+  const titleSize = isPdfExport ? "text-3xl" : "text-3xl";
 
   return (
     <div className={containerClass}>
